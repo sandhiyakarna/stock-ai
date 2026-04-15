@@ -1,0 +1,268 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  passwordHash    String
+  name            String
+  role            String     @default("OPERATOR")
+  emailVerified   Boolean    @default(false)
+  twoFactorSecret String?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  auditLogs       AuditLog[]
+  orders          SalesOrder[]
+}
+
+model Product {
+  id            String              @id @default(uuid())
+  code          String              @unique
+  name          String
+  description   String?
+  category      String
+  unit          String
+  weight        Float?
+  costPrice     Float
+  sellingPrice  Float
+  quantity      Int                 @default(0)
+  safetyStock   Int                 @default(0)
+  reorderPoint  Int                 @default(0)
+  reorderQty    Int                 @default(0)
+  hsnCode       String?
+  gstRate       Float               @default(18)
+  barcodeValue  String?
+  isActive      Boolean             @default(true)
+  createdById   String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  supplierId    String?
+  supplier      Supplier?           @relation(fields: [supplierId], references: [id])
+  forecasts     DemandForecast[]
+  snapshots     InventorySnapshot[]
+  salesItems    SalesOrderItem[]
+  purchaseItems PurchaseOrderItem[]
+  wipInputs     WIPBatchInput[]
+  wipOutputs    WIPBatchOutput[]
+  ledgerEntries LedgerEntry[]
+}
+
+model InventorySnapshot {
+  id         String   @id @default(uuid())
+  productId  String
+  quantity   Int
+  value      Float
+  recordedAt DateTime @default(now())
+  product    Product  @relation(fields: [productId], references: [id])
+  @@index([productId, recordedAt])
+}
+
+model Customer {
+  id           String       @id @default(uuid())
+  code         String       @unique
+  name         String
+  email        String?
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  gstin        String?
+  paymentTerms Int          @default(30)
+  creditLimit  Float      @default(0)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  orders       SalesOrder[]
+}
+
+model Supplier {
+  id               String           @id @default(uuid())
+  code             String           @unique
+  name             String
+  contactPerson    String?
+  email            String?
+  phone            String?
+  address          String?
+  gstin            String?
+  avgLeadDays      Int              @default(7)
+  overallScore     Float            @default(0.8)
+  onTimeDelivery   Float            @default(0.8)
+  qualityScore     Float            @default(0.8)
+  priceScore       Float            @default(0.8)
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  products         Product[]
+  purchaseOrders   PurchaseOrder[]
+}
+
+model SalesOrder {
+  id          String          @id @default(uuid())
+  orderNo     String          @unique
+  customerId  String
+  customer    Customer        @relation(fields: [customerId], references: [id])
+  status      String          @default("QUOTATION")
+  totalAmount Float         @default(0)
+  gstAmount   Float         @default(0)
+  notes       String?
+  dueDate     DateTime?
+  orderDate   DateTime        @default(now())
+  expectedDelivery DateTime?
+  createdById String
+  createdBy   User            @relation(fields: [createdById], references: [id])
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       SalesOrderItem[]
+  ledgerEntries LedgerEntry[]
+}
+
+model SalesOrderItem {
+  id         String     @id @default(uuid())
+  orderId    String
+  order      SalesOrder @relation(fields: [orderId], references: [id])
+  productId  String
+  product    Product    @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Float
+  gstRate    Float
+  lineTotal  Float
+}
+
+model PurchaseOrder {
+  id             String           @id @default(uuid())
+  orderNo        String           @unique
+  supplierId     String
+  supplier       Supplier         @relation(fields: [supplierId], references: [id])
+  status         String           @default("PENDING")
+  totalAmount    Float          @default(0)
+  isAriaGenerated Boolean         @default(false)
+  ariaReasoning  String?
+  approvedById   String?
+  expectedDate   DateTime?
+  orderDate      DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  items          PurchaseOrderItem[]
+  ledgerEntries  LedgerEntry[]
+}
+
+model PurchaseOrderItem {
+  id        String        @id @default(uuid())
+  orderId   String
+  order     PurchaseOrder @relation(fields: [orderId], references: [id])
+  productId String
+  product   Product       @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitCost  Float
+  lineTotal Float
+}
+
+model WIPBatch {
+  id             String        @id @default(uuid())
+  batchNo        String        @unique
+  name           String
+  status         String        @default("PENDING")
+  startDate      DateTime?
+  expectedCompletion DateTime?
+  priority       String        @default("MEDIUM")
+  expectedYield  Float         @default(1.0)
+  actualYield    Float?
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  inputs         WIPBatchInput[]
+  outputs        WIPBatchOutput[]
+  ledgerEntries  LedgerEntry[]
+}
+
+model WIPBatchInput {
+  id        String   @id @default(uuid())
+  batchId   String
+  batch     WIPBatch @relation(fields: [batchId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  plannedQuantity Int
+  completedQuantity Int?
+}
+
+model WIPBatchOutput {
+  id           String   @id @default(uuid())
+  batchId      String
+  batch        WIPBatch @relation(fields: [batchId], references: [id])
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  plannedQuantity Int
+  completedQuantity Int?
+}
+
+model DemandForecast {
+  id            String   @id @default(uuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  forecastDate  DateTime
+  predicted30   Int
+  predicted60   Int
+  predicted90   Int
+  confidence    Float
+  stockoutDate  DateTime?
+  safetyStock   Int?
+  reorderPoint  Int?
+  modelVersion  String
+  createdAt     DateTime @default(now())
+  @@index([productId, createdAt])
+}
+
+model LedgerEntry {
+  id            String       @id @default(uuid())
+  blockIndex    Int          @unique
+  eventType     String
+  entityType    String
+  entityId      String
+  description   String
+  quantityDelta Int?
+  valueDelta    Float?
+  operatorId    String?
+  ipAddress     String?
+  deviceInfo    String?
+  dataHash      String
+  previousHash  String
+  merkleRoot    String
+  isVerified    Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  salesOrderId    String?
+  salesOrder      SalesOrder?    @relation(fields: [salesOrderId], references: [id])
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  wipBatchId      String?
+  wipBatch        WIPBatch?      @relation(fields: [wipBatchId], references: [id])
+  productId       String?
+  product         Product?       @relation(fields: [productId], references: [id])
+}
+
+model AriaReorderSuggestion {
+  id           String     @id @default(uuid())
+  productId    String
+  supplierId   String
+  suggestedQty Int
+  reasoning    String
+  status       String     @default("PENDING")
+  createdAt    DateTime   @default(now())
+  resolvedAt   DateTime?
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  action     String
+  resource   String
+  resourceId String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+}
